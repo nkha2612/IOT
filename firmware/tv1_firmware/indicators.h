@@ -13,6 +13,7 @@ struct IndicatorInputs {
   bool sensorProblem;  // cảm biến lỗi/ngoài miền đo hoặc có cảnh báo CHUA_XAC_DINH
   LinkState link;
   bool buzzerMuted;    // lệnh "mute" khi thử trên bàn
+  bool quiet;          // chế độ yên lặng (lệnh quiet): tắt còi và cả hai LED; việc đo, gửi, cảnh báo vẫn chạy
 };
 
 void indicatorsBegin();                                          // đặt chân ra, tắt hết

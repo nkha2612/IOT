@@ -40,7 +40,7 @@ void indicatorsUpdate(const IndicatorInputs& in, uint32_t now) {
     red = phase(now, 1000, 500);        // lỗi cảm biến: nháy 0,5 s sáng / 0,5 s tắt
   }
 
-  const bool buzz = in.alertActive && !in.buzzerMuted && phase(now, 1000, 200);  // kêu 0,2 s mỗi giây
+  const bool buzz = in.alertActive && !in.buzzerMuted && !in.quiet && phase(now, 1000, 200);  // kêu 0,2 s mỗi giây
 
   bool green = false;
   switch (in.link) {
@@ -48,6 +48,8 @@ void indicatorsUpdate(const IndicatorInputs& in, uint32_t now) {
     case LinkState::WIFI_ONLY: green = phase(now, 2000, 1000); break;  // nháy chậm
     case LinkState::NO_WIFI:   green = phase(now, 400, 200); break;    // nháy nhanh
   }
+
+  if (in.quiet) red = green = false;  // yên lặng: buzz đã tắt ở trên, tắt nốt LED
 
   writeIfChanged(PIN_LED_RED, red, lastRed);
   writeIfChanged(PIN_LED_GREEN, green, lastGreen);

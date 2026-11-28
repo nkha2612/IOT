@@ -5,6 +5,7 @@
 namespace {
 constexpr const char* NS_CFG = "tv1cfg";    // tên vùng lưu (tối đa 15 ký tự)
 constexpr const char* KEY_ALERT = "alert";
+constexpr const char* KEY_QUIET = "quiet";
 constexpr uint16_t SCHEMA = 1;              // tăng khi đổi cấu trúc AlertConfig
 
 struct Stored {
@@ -36,6 +37,22 @@ bool saveAlertConfig(const AlertConfig& c) {
   s.size = sizeof(AlertConfig);
   s.cfg = c;
   const bool ok = prefs.putBytes(KEY_ALERT, &s, sizeof(s)) == sizeof(s);
+  prefs.end();
+  return ok;
+}
+
+bool loadQuietMode() {
+  Preferences prefs;
+  if (!prefs.begin(NS_CFG, false)) return false;
+  const bool on = prefs.getBool(KEY_QUIET, false);
+  prefs.end();
+  return on;
+}
+
+bool saveQuietMode(bool on) {
+  Preferences prefs;
+  if (!prefs.begin(NS_CFG, false)) return false;
+  const bool ok = prefs.putBool(KEY_QUIET, on) == 1;
   prefs.end();
   return ok;
 }

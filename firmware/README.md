@@ -57,6 +57,12 @@ Website (mục "Kiểm tra tình huống") có 8 nút: nhiệt độ cao, độ 
 
 Không có website: lệnh Serial `demo` (liệt kê), `demo 1`…`demo 8`, `demo stop`. Bảng kịch bản: `tv1_firmware/demo.cpp`; kiểm thử: `test_host/test_demo.cpp`; API: mục 7 `docs/api.md`.
 
+## Chế độ yên lặng (chạy qua đêm)
+
+`quiet 1` tắt còi và cả hai LED; việc đo, gửi lên backend và xét cảnh báo vẫn chạy như thường (website và database vẫn có số đo, cảnh báo thật). Trạng thái lưu trong ESP32, mất điện / bấm EN vẫn giữ; khởi động in `CHU Y: dang o che do YEN LANG`. `quiet 0` bật lại, `quiet` xem trạng thái. Khác `mute`: `mute` chỉ tắt còi và mất khi khởi động lại.
+
+Đang ghi log bằng `serial_log.py` thì cổng COM bị giữ: dừng logger, chạy `.\tools\fw.ps1 log -Send "quiet 0" -Seconds 5` (mở cổng không làm ESP32 khởi động lại), rồi chạy lại logger sang file mới.
+
 ## Ghi chú thiết kế
 
 - Gửi chạy ở tác vụ mạng (lõi 0), không làm trễ nhịp đo. Không lưu bù: mất mạng thì bỏ mẫu.

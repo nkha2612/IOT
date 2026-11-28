@@ -16,6 +16,7 @@ void printHelp() {
   Serial.println(F("  (sau lenh set, ESP32 giu nguong tai cho va bo qua cau hinh backend toi khi reset)"));
   Serial.println(F("  reset                    ve nguong demo mac dinh va nhan lai cau hinh tu backend"));
   Serial.println(F("  mute                     bat/tat tieng coi khi thu tren ban (khong luu)"));
+  Serial.println(F("  quiet 1 | quiet 0        che do yen lang: tat coi + LED, van do/gui/canh bao (luu lai)"));
   Serial.println(F("  sim lux 120              gia lap do roi khi chua lap BH1750 (khong luu)"));
   Serial.println(F("  sim lux loi | sim lux mat  gia lap BH1750 loi doc / khong thay"));
   Serial.println(F("  sim off                  tat gia lap, ve cam bien that"));
@@ -64,6 +65,12 @@ void handleLine(char* text) {
       return;
     }
     if (err) Serial.printf("Khong doi: %s\n", err);
+  } else if (!strcmp(cmd, "quiet")) {
+    const char* val = strtok(nullptr, " \t");
+    if (!val) handlers.setQuiet(-1);
+    else if (!strcmp(val, "1")) handlers.setQuiet(1);
+    else if (!strcmp(val, "0")) handlers.setQuiet(0);
+    else Serial.println(F("Cu phap: quiet 1 (yen lang) | quiet 0 (bat lai coi + LED)"));
   } else if (!strcmp(cmd, "demo")) {
     if (const char* err = handlers.demo(strtok(nullptr, " \t"))) Serial.printf("Khong chay: %s\n", err);
   } else if (!strcmp(cmd, "reboot")) {

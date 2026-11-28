@@ -8,6 +8,7 @@
 #include <Wire.h>
 #include <DHT.h>
 #include <BH1750.h>
+#include "driver/rtc_io.h"  // trở kéo lên của chân RTC (GPIO13/25/26/27) khi đo bằng ADC (test 6)
 
 const uint8_t PIN_DHT = 4, PIN_SDA = 21, PIN_SCL = 22;
 const uint8_t PIN_LED_RED = 25, PIN_LED_GREEN = 26, PIN_BUZZER = 27;
@@ -43,6 +44,75 @@ void testBuzzer() {
   blinkPin(PIN_BUZZER, 3, 150, 350);
   Serial.println(F("    Im lang? Kiem tra: day 5V/VIN o g20, coi (+) j20 / (-) j23, transistor C g23 B g24 E g25,"));
   Serial.println(F("    tro 1k d24-f24, day GPIO27 o b24, tro 10k j24 -> J-, day noi j25 -> J-, diode vach o f20."));
+}
+
+// ---------- Test 6: đo mạch LED/còi theo sơ đồ, không cần nhìn đèn ----------
+// Tắt ngõ ra, bật trở kéo lên bên trong (~45 kΩ) rồi đọc điện áp chân bằng ADC:
+//   GPIO -> trở 330 Ω -> LED -> GND : LED "kẹp" điện áp ở mức Vf (~1,5–2,6 V)
+//   GPIO -> trở 1 kΩ -> base 2N2222 -> emitter -> GND : tiếp giáp B-E kẹp ~0,5–0,9 V
+//   hở mạch (thiếu dây/LED/trở hoặc mất GND) : trở kéo lên đưa lên ~3,1 V
+//   chập xuống GND : ~0 V
+// GPIO13 không nối gì làm mốc "hở mạch" để chắc phép đo đúng.
+const uint8_t PIN_FREE_REF = 13;
+
+uint32_t pullupMillivolts(uint8_t pin) {
+  pinMode(pin, INPUT);
+  analogRead(pin);  // lần đầu: gắn chân vào ADC (driver tắt trở kéo)
+  rtc_gpio_pulldown_dis((gpio_num_t)pin);
+  rtc_gpio_pullup_en((gpio_num_t)pin);
+  delay(20);
+  uint32_t sum = 0;
+  for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(pin);
+  rtc_gpio_pullup_dis((gpio_num_t)pin);
+  return sum / 8;
+}
+
+void restoreOutputs() {
+  for (uint8_t p : {PIN_LED_RED, PIN_LED_GREEN, PIN_BUZZER}) {
+    pinMode(p, OUTPUT);
+    digitalWrite(p, LOW);
+  }
+}
+
+void reportLed(const char* name, uint8_t pin, uint32_t mv, const char* where) {
+  Serial.printf("    %s (GPIO%u): %lu mV -> ", name, (unsigned)pin, (unsigned long)mv);
+  if (mv >= 2900) {
+    Serial.printf("HO MACH. Kiem tra theo so do: %s\n", where);
+  } else if (mv < 300) {
+    Serial.println(F("CHAP XUONG GND (truoc LED): xem day/tro co cham dai J- khong"));
+  } else if (mv < 1000) {
+    Serial.println(F("thap bat thuong: LED co the bi chap, hoac cam nham vao nhanh coi"));
+  } else {
+    Serial.println(F("OK: co tro + LED + duong ve GND"));
+  }
+}
+
+void testCircuits() {
+  Serial.println(F("[6] Do mach LED/coi theo so do (khong can nhin den)..."));
+  const uint32_t ref = pullupMillivolts(PIN_FREE_REF);
+  Serial.printf("    Moc ho mach GPIO13 (khong noi gi): %lu mV%s\n", (unsigned long)ref,
+                ref >= 2900 ? " (phep do dung)" : " -> phep do KHONG tin cay, bo qua ket qua duoi");
+  const uint32_t red = pullupMillivolts(PIN_LED_RED);
+  const uint32_t green = pullupMillivolts(PIN_LED_GREEN);
+  const uint32_t buz = pullupMillivolts(PIN_BUZZER);
+  restoreOutputs();
+  reportLed("LED do", PIN_LED_RED, red,
+            "day D25->j4, tro 330 f4-f8, LED chan dai h8/ngan h9 (dung chieu), day j9->J-, day 3 GND ESP32->J-");
+  reportLed("LED xanh", PIN_LED_GREEN, green,
+            "day D26->j12, tro 330 f12-f16, LED chan dai h16/ngan h17 (dung chieu), day j17->J-, day 3 GND ESP32->J-");
+  Serial.printf("    Coi (GPIO27): %lu mV -> ", (unsigned long)buz);
+  if (buz >= 2900) {
+    Serial.println(F("HO MACH. Kiem tra: day D27->b24, tro 1k d24-f24, transistor B g24 / E g25, day j25->J-"));
+  } else if (buz < 300) {
+    Serial.println(F("CHAP XUONG GND: xem tro 1k / chan B transistor"));
+  } else if (buz <= 1100) {
+    Serial.println(F("OK: co tro 1k + tiep giap B-E transistor ve GND (nguon 5V cua coi xem bang test 3)"));
+  } else {
+    Serial.println(F("bat thuong: co the cam nham LED vao nhanh coi"));
+  }
+  if (red >= 2900 && green >= 2900 && buz >= 2900) {
+    Serial.println(F("    => Ca 3 nhanh deu ho: gan nhu chac chan MAT GND dai J- (day 3: GND ESP32 -> J- gan hang 2)."));
+  }
 }
 
 void testDht() {
@@ -138,7 +208,7 @@ void testI2c() {
 void printMenu() {
   Serial.println();
   Serial.println(F("== Kiem tra phan cung TV1 =="));
-  Serial.println(F("1 LED do | 2 LED xanh | 3 coi | 4 DHT22 | 5 I2C + BH1750 | 0 tat ca"));
+  Serial.println(F("1 LED do | 2 LED xanh | 3 coi | 4 DHT22 | 5 I2C + BH1750 | 6 do mach LED/coi | 0 tat ca"));
 }
 
 void setup() {
@@ -165,7 +235,8 @@ void loop() {
     case '3': testBuzzer(); break;
     case '4': testDht(); break;
     case '5': testI2c(); break;
-    case '0': testRed(); testGreen(); testBuzzer(); testDht(); testI2c(); break;
+    case '6': testCircuits(); break;
+    case '0': testCircuits(); testRed(); testGreen(); testBuzzer(); testDht(); testI2c(); break;
     default: return;  // bo qua Enter va ky tu khac
   }
   printMenu();

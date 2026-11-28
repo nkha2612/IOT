@@ -7,3 +7,7 @@ bool loadAlertConfig(AlertConfig& out);
 
 // Ghi cấu hình. Chỉ gọi khi cấu hình thật sự thay đổi để đỡ hao bộ nhớ flash.
 bool saveAlertConfig(const AlertConfig& c);
+
+// Chế độ yên lặng (lệnh quiet): giữ qua mất điện / bấm EN. Chưa lưu bao giờ = tắt (còi, LED bình thường).
+bool loadQuietMode();
+bool saveQuietMode(bool on);

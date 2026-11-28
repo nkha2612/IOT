@@ -33,6 +33,23 @@ volatile uint32_t lastPostMs = 0;      // thời gian một lần gửi (kể c�
 
 enum class PostOutcome : uint8_t { OK, NO_CONNECTION, REJECTED };
 
+// Lý do mất kết nối do driver Wi-Fi báo (wifi_err_reason_t), để log biết vì sao rớt mạng.
+volatile uint8_t lastDisconnectReason = 0;
+
+void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) lastDisconnectReason = info.wifi_sta_disconnected.reason;
+}
+
+// Tắt hẳn rồi bật lại khối Wi-Fi: gỡ trạng thái kẹt của driver mà WiFi.disconnect() thường không gỡ được.
+void restartRadio() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  vTaskDelay(pdMS_TO_TICKS(200));
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(false);
+}
+
 String serverUrl(const char* path) {
   return String("http://") + SERVER_HOST + ":" + String(SERVER_PORT) + path;
 }
@@ -116,20 +133,28 @@ bool sendSample(const Sample& s) {
   lastPostMs = millis() - t0;
   lastHttpCode = code;
 
+  static uint8_t consecutiveFails = 0;  // số lần liên tiếp KHÔNG tới được backend
   if (r == PostOutcome::REJECTED) {
     // 422 = gói sai định dạng: lỗi lập trình, in đủ để sửa; KHÔNG gửi lại gói này (docs/api.md).
+    // Backend vẫn trả lời nên đường truyền tốt: LED xanh giữ sáng liền.
     statFailed = statFailed + 1;
+    consecutiveFails = 0;
     Serial.printf("[SERVER] Backend tra HTTP %d cho mau #%lu: %.200s\n", code, (unsigned long)s.seq, resp.c_str());
-    Serial.printf("         Goi da gui: %s\n", body);
-    setLink(false, code);
+    if (code == 422) Serial.printf("         Goi da gui: %s\n", body);
+    setLink(true, code);
     return false;
   }
   if (r == PostOutcome::NO_CONNECTION) {
     statFailed = statFailed + 1;
-    setLink(false, code);
+    if (++consecutiveFails >= LINK_FAILS_TO_BLINK) {
+      setLink(false, code);
+    } else {
+      Serial.printf("[SERVER] Gui loi le (%s), LED xanh giu sang\n", HTTPClient::errorToString(code).c_str());
+    }
     return false;
   }
 
+  consecutiveFails = 0;
   statSent = statSent + 1;
   setLink(true, code);
   MeasurementAck ack{};
@@ -164,6 +189,8 @@ void netTask(void*) {
   bool wasConnected = false;
   uint32_t lastSeq = 0;
   uint32_t lastBoot = 0;
+  uint8_t failedAttempts = 0;  // số lần thử kết nối hỏng liên tiếp
+  uint32_t noWifiSince = millis();
 
   for (;;) {
     const uint32_t now = millis();
@@ -172,6 +199,7 @@ void netTask(void*) {
       if (!wasConnected) {
         wasConnected = true;
         attempting = false;
+        failedAttempts = 0;
         backoff = WIFI_BACKOFF_MIN_MS;
         wifiConnects = wifiConnects + 1;
         currentLink = LinkState::WIFI_ONLY;  // tới khi lần POST đầu tiên thành công
@@ -182,14 +210,32 @@ void netTask(void*) {
       if (wasConnected) {
         wasConnected = false;
         attempting = false;
+        noWifiSince = now;
         nextAttemptAt = now;  // vừa rớt mạng: thử lại ngay một lần
-        Serial.println("[WIFI] Mat ket noi Wi-Fi");
+        Serial.printf("[WIFI] Mat ket noi Wi-Fi (ma ly do %u)\n", (unsigned)lastDisconnectReason);
       }
       currentLink = LinkState::NO_WIFI;
 
+      // Bước cuối: mất Wi-Fi quá lâu thì khởi động lại cả ESP32 (cách đã chữa được lỗi kẹt ngày 26/11).
+      // Ngưỡng cảnh báo nằm trong NVS nên không mất; cảnh báo tại chỗ xét lại sau 3 mẫu.
+      if (now - noWifiSince >= WIFI_REBOOT_AFTER_MS) {
+        Serial.printf("[WIFI] Mat Wi-Fi qua %lu phut, khoi dong lai ESP32\n",
+                      (unsigned long)(WIFI_REBOOT_AFTER_MS / 60000));
+        Serial.flush();
+        vTaskDelay(pdMS_TO_TICKS(100));
+        ESP.restart();
+      }
+
       if (attempting && now - attemptStartedAt >= WIFI_ATTEMPT_TIMEOUT_MS) {
         attempting = false;
-        WiFi.disconnect();
+        failedAttempts++;
+        if (failedAttempts % WIFI_RADIO_RESET_AFTER == 0) {
+          Serial.printf("[WIFI] %u lan khong ket noi duoc (ma ly do %u): tat/bat lai Wi-Fi\n",
+                        (unsigned)failedAttempts, (unsigned)lastDisconnectReason);
+          restartRadio();
+        } else {
+          WiFi.disconnect();
+        }
         nextAttemptAt = now + backoff;
         Serial.printf("[WIFI] Chua ket noi duoc, thu lai sau %lu s\n", (unsigned long)(backoff / 1000));
         backoff = (backoff >= WIFI_BACKOFF_MAX_MS / 2) ? WIFI_BACKOFF_MAX_MS : backoff * 2;
@@ -224,6 +270,7 @@ void netBegin() {
   configQueue = xQueueCreate(1, sizeof(AlertConfig));
   demoQueue = xQueueCreate(1, sizeof(DemoCommand));
   WiFi.setAutoReconnect(false);  // tự quản lý việc kết nối lại để có khoảng chờ tăng dần
+  WiFi.onEvent(onWifiEvent);
   // Tắt modem sleep: thiết bị cắm điện liên tục; khi bật, ESP32 thỉnh thoảng phản hồi trễ
   // quá HTTP_CONNECT_TIMEOUT_MS làm một lần gửi lỗi lẻ tẻ (thấy khi thử tình huống 2).
   WiFi.setSleep(false);

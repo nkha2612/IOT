@@ -25,6 +25,7 @@ Sample lastSample{};
 bool haveSample = false;
 bool sensorProblem = false;
 bool muted = false;
+bool quiet = false;  // chế độ yên lặng, đọc từ ESP32 lúc khởi động
 
 // Ngưỡng chỉnh bằng lệnh "set": giữ nguyên, bỏ qua cấu hình backend gửi về trong phản hồi POST
 // cho tới khi gõ "reset" hoặc khởi động lại. Không có cờ này thì chỉ 5 s sau backend đã ghi đè,
@@ -256,6 +257,7 @@ IndicatorInputs indicatorInputs() {
   // Demo "mất kết nối": LED xanh nháy chậm như khi không tới được server.
   in.link = demo.pausing() ? LinkState::WIFI_ONLY : netLinkState();
   in.buzzerMuted = muted;
+  in.quiet = quiet;
   return in;
 }
 
@@ -293,6 +295,7 @@ void cmdShow() {
   }
   netPrintStatus();
   Serial.printf("  Coi: %s\n", muted ? "TAT TIENG (lenh mute)" : "binh thuong");
+  if (quiet) Serial.println(F("  YEN LANG: coi va LED tat; van do, gui, xet canh bao (quiet 0 de bat lai)"));
 }
 
 const char* cmdSet(const char* key, float v) {
@@ -328,6 +331,15 @@ void cmdReset() {
 bool cmdMute() {
   muted = !muted;
   return muted;
+}
+
+void cmdQuiet(int on) {
+  if (on >= 0 && (on == 1) != quiet) {
+    quiet = (on == 1);
+    if (!saveQuietMode(quiet)) Serial.println(F("[YEN LANG] LOI khi luu, khoi dong lai se mat"));
+  }
+  Serial.println(quiet ? F("[YEN LANG] BAT: coi + LED tat; van do, gui, xet canh bao. Go \"quiet 0\" de bat lai")
+                       : F("[YEN LANG] TAT: coi + LED hoat dong binh thuong"));
 }
 
 // arg: nullptr = liệt kê; "stop" = dừng; số 1..8 hoặc tên kịch bản ("temp_high"...) = chạy.
@@ -405,9 +417,14 @@ void appSetup() {
     Serial.println(F("CHU Y: khong thay BH1750 (SDA=GPIO21, SCL=GPIO22, VCC=3V3); se tu tim lai moi giay"));
   }
 
-  indicatorsLedTest();
+  quiet = loadQuietMode();
+  if (quiet) {
+    Serial.println(F("CHU Y: dang o che do YEN LANG (coi + LED tat). Go \"quiet 0\" de bat lai."));
+  } else {
+    indicatorsLedTest();
+  }
   netBegin();
-  consoleBegin({cmdShow, cmdSet, cmdReset, cmdMute, cmdSimLux, cmdDemo});
+  consoleBegin({cmdShow, cmdSet, cmdReset, cmdMute, cmdQuiet, cmdSimLux, cmdDemo});
   Serial.println(F("Go help de xem lenh."));
   nextSampleAt = millis() + FIRST_SAMPLE_DELAY_MS;
 }

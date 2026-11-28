@@ -23,7 +23,15 @@ constexpr uint32_t FIRST_SAMPLE_DELAY_MS  = 2000;  // DHT22 cần khoảng 2 gi�
 constexpr uint32_t WIFI_ATTEMPT_TIMEOUT_MS  = 15000; // thời gian tối đa cho một lần thử kết nối
 constexpr uint32_t WIFI_BACKOFF_MIN_MS      = 2000;  // khoảng chờ trước lần thử lại đầu tiên
 constexpr uint32_t WIFI_BACKOFF_MAX_MS      = 60000; // khoảng chờ tối đa (nhân đôi sau mỗi lần hỏng)
+// Tự cứu khi kết nối lại bị kẹt (26/11: mất Wi-Fi lúc sáng, thử lại mãi không được, khởi động lại thì vào ngay).
+constexpr uint8_t  WIFI_RADIO_RESET_AFTER   = 3;      // số lần thử hỏng liên tiếp thì tắt/bật lại hẳn Wi-Fi
+// Mất Wi-Fi liên tục quá 3 phút thì khởi động lại ESP32. 26/11 lúc 9:07: tắt/bật Wi-Fi 2 lần không được
+// (mã lý do 2), khởi động lại thì vào mạng sau 5 s. 3 phút > 2 phút của tình huống 4 (tắt router 2 phút).
+constexpr uint32_t WIFI_REBOOT_AFTER_MS     = 180000;
 constexpr uint32_t HTTP_CONNECT_TIMEOUT_MS  = 4000;  // chờ mở kết nối TCP tới laptop; >2 s để kịp gửi lại SYN khi
                                                      // mất gói (Wi-Fi nhà trọ đo được trễ 80–160 ms, mất ~2,5 % gói)
+// LED xanh chỉ chuyển sang nháy khi số lần gửi KHÔNG tới được backend liên tiếp đạt mức này (~10 s).
+// Một lần lỗi lẻ (Wi-Fi trễ) không làm đèn chập chờn; backend có trả lời (kể cả lỗi 4xx/5xx) vẫn tính là tới được.
+constexpr uint8_t  LINK_FAILS_TO_BLINK      = 2;
 constexpr uint16_t HTTP_RESPONSE_TIMEOUT_MS = 3000;  // chờ phản hồi HTTP (docs/api.md: backend trả lời < 3 s)
 // Gửi chạy ở tác vụ mạng riêng nên thời gian chờ không làm trễ nhịp đo; lỗi mạng thì gửi lại 1 lần.
